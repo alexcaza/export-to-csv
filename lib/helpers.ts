@@ -134,19 +134,34 @@ const escapeFormulas = (data: string): string => {
   return data;
 };
 
+const needsQuotes = (config: ConfigOptions, data: string): boolean =>
+  Boolean(
+    (config.fieldSeparator && data.indexOf(config.fieldSeparator) > -1) ||
+    (config.quoteCharacter && data.indexOf(config.quoteCharacter) > -1) ||
+    data.indexOf("\n") > -1 ||
+    data.indexOf("\r") > -1,
+  );
+
+const quote = (config: ConfigOptions, data: string): string =>
+  config.quoteCharacter +
+  escapeDoubleQuotes(data, config.quoteCharacter) +
+  config.quoteCharacter;
+
+const quoteIfNeeded = (config: ConfigOptions, data: string): string =>
+  needsQuotes(config, data) ? quote(config, data) : data;
+
 const formatNumber = (config: ConfigOptions, data: number): FormattedData => {
+  let val = data.toString();
+
   if (isFloat(data)) {
     if (config.decimalSeparator === "locale") {
-      return mkFormattedData(data.toLocaleString());
-    }
-    if (config.decimalSeparator) {
-      return mkFormattedData(
-        data.toString().replace(".", config.decimalSeparator),
-      );
+      val = data.toLocaleString();
+    } else if (config.decimalSeparator) {
+      val = val.replace(".", config.decimalSeparator);
     }
   }
 
-  return mkFormattedData(data.toString());
+  return mkFormattedData(quoteIfNeeded(config, val));
 };
 
 const formatString = (config: ConfigOptions, data: string): FormattedData => {
@@ -156,17 +171,8 @@ const formatString = (config: ConfigOptions, data: string): FormattedData => {
     val = escapeFormulas(data);
   }
 
-  if (
-    config.quoteStrings ||
-    (config.fieldSeparator && data.indexOf(config.fieldSeparator) > -1) ||
-    (config.quoteCharacter && data.indexOf(config.quoteCharacter) > -1) ||
-    data.indexOf("\n") > -1 ||
-    data.indexOf("\r") > -1
-  ) {
-    val =
-      config.quoteCharacter +
-      escapeDoubleQuotes(val, config.quoteCharacter) +
-      config.quoteCharacter;
+  if (config.quoteStrings || needsQuotes(config, data)) {
+    val = quote(config, val);
   }
 
   return mkFormattedData(val);
@@ -177,7 +183,9 @@ const formatBoolean = (config: ConfigOptions, data: boolean): FormattedData => {
   const asStr = data ? "true" : "false";
   // Return the custom boolean display. We expect the callsite to validate
   // that `boolDisplay` is set.
-  return mkFormattedData(config.boolDisplay![asStr]);
+  // Coerce to a string because JavaScript users can pass other types.
+  const val = config.boolDisplay![asStr] + "";
+  return mkFormattedData(quoteIfNeeded(config, val));
 };
 
 const formatNullish = (
