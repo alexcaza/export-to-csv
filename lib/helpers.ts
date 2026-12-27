@@ -49,7 +49,7 @@ export const addTitle =
 
     // Keep titles unquoted unless CSV syntax requires quoting for a single cell.
     const title = config.escapeFormulas
-      ? unpack(formatString({ ...config, quoteStrings: false }, config.title))
+      ? unpack(formatText(config, config.title))
       : config.title;
     return addEndOfLine(output)(mkCsvRow(title));
   };
@@ -125,93 +125,73 @@ export const addBody =
  */
 export const asString = unpack<Newtype<any, string>>;
 
-const isFloat = (input: boolean | string | number): boolean =>
-  +input === input && (!Number.isFinite(input) || Boolean(input % 1));
-
 // Some importers strip leading whitespace or controls before reading a formula.
 const formulaPrefix = /^(?:[\t\r\n]|[\s\p{Cc}]*[=+\-@|%])/u;
 
-const escapeFormulas = (data: string): string =>
-  formulaPrefix.test(data) ? `'${data}` : data;
-
-const formatNumber = (config: ConfigOptions, data: number): FormattedData => {
-  if (isFloat(data)) {
-    if (config.decimalSeparator === "locale") {
-      return mkFormattedData(data.toLocaleString());
-    }
-    if (config.decimalSeparator) {
-      return mkFormattedData(
-        data.toString().replace(".", config.decimalSeparator),
-      );
-    }
-  }
-
-  return mkFormattedData(data.toString());
-};
-
-const formatString = (config: ConfigOptions, data: string): FormattedData => {
-  const value = config.escapeFormulas ? escapeFormulas(data) : data;
+const quoteField = (
+  { fieldSeparator, quoteCharacter }: WithDefaults<ConfigOptions>,
+  value: string,
+  forceQuotes = false,
+): FormattedData => {
+  const hasQuote = Boolean(quoteCharacter) && value.includes(quoteCharacter);
   const needsQuotes =
-    config.quoteStrings ||
-    (config.fieldSeparator && value.includes(config.fieldSeparator)) ||
-    (config.quoteCharacter && value.includes(config.quoteCharacter)) ||
+    forceQuotes ||
+    hasQuote ||
+    (fieldSeparator && value.includes(fieldSeparator)) ||
     value.includes("\n") ||
     value.includes("\r");
 
-  return mkFormattedData(
-    needsQuotes
-      ? config.quoteCharacter +
-          escapeDoubleQuotes(value, config.quoteCharacter) +
-          config.quoteCharacter
-      : value,
-  );
+  if (!needsQuotes) {
+    return mkFormattedData(value);
+  }
+
+  // Double the configured quote literally, including characters like $ and |.
+  const escaped = hasQuote
+    ? value.split(quoteCharacter).join(quoteCharacter + quoteCharacter)
+    : value;
+  return mkFormattedData(quoteCharacter + escaped + quoteCharacter);
 };
 
-const formatBoolean = (config: ConfigOptions, data: boolean): FormattedData => {
-  // Convert to string to use as lookup in config
-  const asStr = data ? "true" : "false";
-  // Return the custom boolean display. We expect the callsite to validate
-  // that `boolDisplay` is set.
-  return mkFormattedData(config.boolDisplay![asStr]);
-};
-
-const formatNullish = (
-  config: ConfigOptions,
-  data: null | undefined,
+const formatText = (
+  config: WithDefaults<ConfigOptions>,
+  data: string,
+  forceQuotes = false,
 ): FormattedData => {
-  if (
-    typeof data === "undefined" &&
-    config.replaceUndefinedWith !== undefined
-  ) {
-    // Coerce whatever was passed to a string
-    return formatString(config, config.replaceUndefinedWith + "");
+  const value =
+    config.escapeFormulas && formulaPrefix.test(data) ? `'${data}` : data;
+  return quoteField(config, value, forceQuotes);
+};
+
+const formatNumber = (data: number, decimalSeparator: string): string => {
+  if (!decimalSeparator || Number.isInteger(data) || Number.isNaN(data)) {
+    return data.toString();
   }
 
-  if (data === null) {
-    return formatString(config, "null");
-  }
-
-  return formatString(config, "");
+  return decimalSeparator === "locale"
+    ? data.toLocaleString()
+    : data.toString().replace(".", decimalSeparator);
 };
 
 export const formatData = (
-  config: ConfigOptions,
+  config: WithDefaults<ConfigOptions>,
   data: AcceptedData,
 ): FormattedData => {
   if (typeof data === "number") {
-    return formatNumber(config, data);
-  }
-
-  if (typeof data === "string") {
-    return formatString(config, data);
+    return quoteField(config, formatNumber(data, config.decimalSeparator));
   }
 
   if (typeof data === "boolean" && config.boolDisplay) {
-    return formatBoolean(config, data);
+    const label = config.boolDisplay[data ? "true" : "false"];
+    return formatText(config, String(label));
   }
 
-  if (data === null || typeof data === "undefined") {
-    return formatNullish(config, data);
+  if (typeof data === "string" || data === null || data === undefined) {
+    const value = data === undefined ? config.replaceUndefinedWith : data;
+    return formatText(
+      config,
+      value === undefined ? "" : String(value),
+      config.quoteStrings,
+    );
   }
 
   throw new UnsupportedDataFormatError(
@@ -221,17 +201,3 @@ export const formatData = (
     `,
   );
 };
-
-/**
- * If double-quotes are used to enclose fields, then a double-quote
- * appearing inside a field must be escaped by preceding it with
- * another double quote.
- *
- * See https://www.rfc-editor.org/rfc/rfc4180
- */
-function escapeDoubleQuotes(data: string, quoteCharacter?: string): string {
-  if (quoteCharacter === '"' && data.indexOf('"') > -1) {
-    return data.replace(/"/g, '""');
-  }
-  return data;
-}

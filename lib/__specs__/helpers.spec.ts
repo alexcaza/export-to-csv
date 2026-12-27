@@ -208,6 +208,8 @@ describe("Helpers", () => {
     it("should use locale string for decimals if config set", () => {
       const config = mkConfig({
         decimalSeparator: "locale",
+        // The decimal separator is a comma in some locales
+        fieldSeparator: ";",
       });
       const formatted = formatData(config, 0.6);
       expect(formatted).toEqual(mkFormattedData((0.6).toLocaleString()));
@@ -219,6 +221,71 @@ describe("Helpers", () => {
       });
       const formatted = formatData(config, 0.6);
       expect(formatted).toEqual(mkFormattedData("0|6"));
+    });
+
+    it("should quote a localized number when its decimal separator separates fields", () => {
+      const value = 1234.5;
+      const fieldSeparator = new Intl.NumberFormat()
+        .formatToParts(value)
+        .find((part) => part.type === "decimal")?.value;
+      const config = mkConfig({ decimalSeparator: "locale", fieldSeparator });
+      expect(formatData(config, value)).toEqual(
+        mkFormattedData(`"${value.toLocaleString()}"`),
+      );
+    });
+
+    it("should quote numbers that contain the field separator", () => {
+      const config = mkConfig({ decimalSeparator: "," });
+      expect(formatData(config, -1.5)).toEqual(mkFormattedData('"-1,5"'));
+      expect(formatData(config, 2)).toEqual(mkFormattedData("2"));
+
+      const semicolon = mkConfig({
+        decimalSeparator: ",",
+        fieldSeparator: ";",
+      });
+      expect(formatData(semicolon, -1.5)).toEqual(mkFormattedData("-1,5"));
+    });
+
+    it("should quote boolean display values that contain the field separator", () => {
+      const config = mkConfig({
+        boolDisplay: { true: "yes, active", false: "no" },
+      });
+      expect(formatData(config, true)).toEqual(
+        mkFormattedData('"yes, active"'),
+      );
+      expect(formatData(config, false)).toEqual(mkFormattedData("no"));
+    });
+
+    it("should accept boolean display values that aren't strings", () => {
+      // @ts-expect-error JavaScript callers can supply numeric labels.
+      const config = mkConfig({ boolDisplay: { true: 1, false: 0 } });
+      expect(formatData(config, true)).toEqual(mkFormattedData("1"));
+      expect(formatData(config, false)).toEqual(mkFormattedData("0"));
+    });
+
+    it("should double embedded custom quotes in all field types", () => {
+      const config = mkConfig({
+        quoteStrings: false,
+        quoteCharacter: "'",
+        decimalSeparator: "'",
+        boolDisplay: { true: "O'Brien", false: "no" },
+      });
+      expect(formatData(config, "a'b'c")).toEqual(mkFormattedData("'a''b''c'"));
+      expect(formatData(config, 1.5)).toEqual(mkFormattedData("'1''5'"));
+      expect(formatData(config, true)).toEqual(mkFormattedData("'O''Brien'"));
+    });
+
+    it("should quote line breaks and double quotes in boolean labels", () => {
+      const config = mkConfig({
+        quoteStrings: false,
+        boolDisplay: { true: 'say "yes"', false: "no\r\nthanks" },
+      });
+      expect(formatData(config, true)).toEqual(
+        mkFormattedData('"say ""yes"""'),
+      );
+      expect(formatData(config, false)).toEqual(
+        mkFormattedData('"no\r\nthanks"'),
+      );
     });
 
     it("should properly quote strings that may conflict with generation", () => {
