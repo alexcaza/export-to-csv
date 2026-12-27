@@ -42,10 +42,17 @@ export const addBOM =
 
 export const addTitle =
   (config: WithDefaults<ConfigOptions>) =>
-  (output: CsvOutput): CsvOutput =>
-    config.showTitle
-      ? addEndOfLine(mkCsvOutput(unpack(output) + config.title))(mkCsvRow(""))
-      : output;
+  (output: CsvOutput): CsvOutput => {
+    if (!config.showTitle) {
+      return output;
+    }
+
+    // Keep titles unquoted unless CSV syntax requires quoting for a single cell.
+    const title = config.escapeFormulas
+      ? unpack(formatString({ ...config, quoteStrings: false }, config.title))
+      : config.title;
+    return addEndOfLine(output)(mkCsvRow(title));
+  };
 
 export const addEndOfLine =
   (output: CsvOutput) =>
@@ -121,18 +128,11 @@ export const asString = unpack<Newtype<any, string>>;
 const isFloat = (input: boolean | string | number): boolean =>
   +input === input && (!Number.isFinite(input) || Boolean(input % 1));
 
-const containsFormula = (data: string): boolean => {
-  const reg = new RegExp(/^[=+\-@\t\r]/);
-  return reg.test(data);
-};
+// Some importers strip leading whitespace or controls before reading a formula.
+const formulaPrefix = /^(?:[\t\r\n]|[\s\p{Cc}]*[=+\-@|%])/u;
 
-const escapeFormulas = (data: string): string => {
-  if (containsFormula(data)) {
-    return `'${data}`;
-  }
-
-  return data;
-};
+const escapeFormulas = (data: string): string =>
+  formulaPrefix.test(data) ? `'${data}` : data;
 
 const needsQuotes = (config: ConfigOptions, data: string): boolean =>
   Boolean(
@@ -165,17 +165,10 @@ const formatNumber = (config: ConfigOptions, data: number): FormattedData => {
 };
 
 const formatString = (config: ConfigOptions, data: string): FormattedData => {
-  let val = data;
-
-  if (config.escapeFormulas) {
-    val = escapeFormulas(data);
-  }
-
-  if (config.quoteStrings || needsQuotes(config, data)) {
-    val = quote(config, val);
-  }
-
-  return mkFormattedData(val);
+  const value = config.escapeFormulas ? escapeFormulas(data) : data;
+  return mkFormattedData(
+    config.quoteStrings ? quote(config, value) : quoteIfNeeded(config, value),
+  );
 };
 
 const formatBoolean = (config: ConfigOptions, data: boolean): FormattedData => {
