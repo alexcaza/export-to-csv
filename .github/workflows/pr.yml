@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run build step
-        uses: oven-sh/setup-bun@v2.0.1
+        uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run unit and e2e tests
-        uses: oven-sh/setup-bun@v2.0.1
+        uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run prettier to check formatting of files
-        uses: oven-sh/setup-bun@v2.0.1
+        uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
