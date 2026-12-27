@@ -10,7 +10,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2.0.1
+      - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: "latest"
       - run: bun install --frozen-lockfile
