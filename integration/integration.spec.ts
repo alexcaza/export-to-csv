@@ -1,6 +1,15 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
+// Linux WebKit may replace spaces with underscores in suggested download names.
+const acceptedFilenames = (
+  filename: string,
+  browserName: "chromium" | "firefox" | "webkit",
+): readonly string[] =>
+  browserName === "webkit" && process.platform === "linux"
+    ? [filename, filename.replaceAll(" ", "_")]
+    : [filename];
+
 test("download csv file (default filename)", async ({ page }) => {
   await page.goto("http://127.0.0.1:3000");
 
@@ -15,7 +24,7 @@ test("download csv file (default filename)", async ({ page }) => {
   expect(download.suggestedFilename()).toBe("generated.csv");
 });
 
-test("download csv file (custom filename)", async ({ page }) => {
+test("download csv file (custom filename)", async ({ page, browserName }) => {
   await page.goto("http://127.0.0.1:3000");
 
   const [download] = await Promise.all([
@@ -26,7 +35,9 @@ test("download csv file (custom filename)", async ({ page }) => {
   ]);
 
   // assert filename
-  expect(download.suggestedFilename()).toBe("Best CSV.csv");
+  expect(acceptedFilenames("Best CSV.csv", browserName)).toContain(
+    download.suggestedFilename(),
+  );
 });
 
 test("download txt file (default filename)", async ({ page }) => {
@@ -43,7 +54,7 @@ test("download txt file (default filename)", async ({ page }) => {
   expect(download.suggestedFilename()).toBe("generated.txt");
 });
 
-test("download txt file (custom filename)", async ({ page }) => {
+test("download txt file (custom filename)", async ({ page, browserName }) => {
   await page.goto("http://127.0.0.1:3000");
 
   const [download] = await Promise.all([
@@ -54,7 +65,9 @@ test("download txt file (custom filename)", async ({ page }) => {
   ]);
 
   // assert filename
-  expect(download.suggestedFilename()).toBe("Best CSV as Text.txt");
+  expect(acceptedFilenames("Best CSV as Text.txt", browserName)).toContain(
+    download.suggestedFilename(),
+  );
 });
 
 test("download tsv file (default filename)", async ({ page }) => {
@@ -71,7 +84,10 @@ test("download tsv file (default filename)", async ({ page }) => {
   expect(download.suggestedFilename()).toBe("generated.txt");
 });
 
-test("download tsv file (custom filename and extension)", async ({ page }) => {
+test("download tsv file (custom filename and extension)", async ({
+  page,
+  browserName,
+}) => {
   await page.goto("http://127.0.0.1:3000");
 
   const [download] = await Promise.all([
@@ -82,11 +98,14 @@ test("download tsv file (custom filename and extension)", async ({ page }) => {
   ]);
 
   // assert filename
-  expect(download.suggestedFilename()).toBe("Best CSV as TSV.tsv");
+  expect(acceptedFilenames("Best CSV as TSV.tsv", browserName)).toContain(
+    download.suggestedFilename(),
+  );
 });
 
 test("download csv file with escapeFormulas prefixes formula-triggering values", async ({
   page,
+  browserName,
 }) => {
   await page.goto("http://127.0.0.1:3000");
 
@@ -95,7 +114,9 @@ test("download csv file with escapeFormulas prefixes formula-triggering values",
     page.locator("button#csv-escape-formulas").click(),
   ]);
 
-  expect(download.suggestedFilename()).toBe("Best CSV Escaped Formulas.csv");
+  expect(
+    acceptedFilenames("Best CSV Escaped Formulas.csv", browserName),
+  ).toContain(download.suggestedFilename());
 
   const path = await download.path();
   const content = readFileSync(path, "utf-8");
@@ -113,6 +134,7 @@ test("download csv file with escapeFormulas prefixes formula-triggering values",
 
 test("download csv file without escapeFormulas leaves formula-triggering values untouched", async ({
   page,
+  browserName,
 }) => {
   await page.goto("http://127.0.0.1:3000");
 
@@ -121,7 +143,9 @@ test("download csv file without escapeFormulas leaves formula-triggering values 
     page.locator("button#csv-no-escape-formulas").click(),
   ]);
 
-  expect(download.suggestedFilename()).toBe("Best CSV Unescaped Formulas.csv");
+  expect(
+    acceptedFilenames("Best CSV Unescaped Formulas.csv", browserName),
+  ).toContain(download.suggestedFilename());
 
   const path = await download.path();
   const content = readFileSync(path, "utf-8");
