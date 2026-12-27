@@ -223,6 +223,17 @@ describe("Helpers", () => {
       expect(formatted).toEqual(mkFormattedData("0|6"));
     });
 
+    it("should quote a localized number when its decimal separator separates fields", () => {
+      const value = 1234.5;
+      const fieldSeparator = new Intl.NumberFormat()
+        .formatToParts(value)
+        .find((part) => part.type === "decimal")?.value;
+      const config = mkConfig({ decimalSeparator: "locale", fieldSeparator });
+      expect(formatData(config, value)).toEqual(
+        mkFormattedData(`"${value.toLocaleString()}"`),
+      );
+    });
+
     it("should quote numbers that contain the field separator", () => {
       const config = mkConfig({ decimalSeparator: "," });
       expect(formatData(config, -1.5)).toEqual(mkFormattedData('"-1,5"'));
@@ -246,12 +257,35 @@ describe("Helpers", () => {
     });
 
     it("should accept boolean display values that aren't strings", () => {
-      const config = mkConfig({ boolDisplay: { true: 1, false: 0 } as any });
-      const row = [true, false].reduce(
-        (row, data) => buildRow(config)(row, formatData(config, data)),
-        mkCsvRow(""),
+      // @ts-expect-error JavaScript callers can supply numeric labels.
+      const config = mkConfig({ boolDisplay: { true: 1, false: 0 } });
+      expect(formatData(config, true)).toEqual(mkFormattedData("1"));
+      expect(formatData(config, false)).toEqual(mkFormattedData("0"));
+    });
+
+    it("should double embedded custom quotes in all field types", () => {
+      const config = mkConfig({
+        quoteStrings: false,
+        quoteCharacter: "'",
+        decimalSeparator: "'",
+        boolDisplay: { true: "O'Brien", false: "no" },
+      });
+      expect(formatData(config, "a'b'c")).toEqual(mkFormattedData("'a''b''c'"));
+      expect(formatData(config, 1.5)).toEqual(mkFormattedData("'1''5'"));
+      expect(formatData(config, true)).toEqual(mkFormattedData("'O''Brien'"));
+    });
+
+    it("should quote line breaks and double quotes in boolean labels", () => {
+      const config = mkConfig({
+        quoteStrings: false,
+        boolDisplay: { true: 'say "yes"', false: "no\r\nthanks" },
+      });
+      expect(formatData(config, true)).toEqual(
+        mkFormattedData('"say ""yes"""'),
       );
-      expect(row).toEqual(mkCsvRow("1,0,"));
+      expect(formatData(config, false)).toEqual(
+        mkFormattedData('"no\r\nthanks"'),
+      );
     });
 
     it("should properly quote strings that may conflict with generation", () => {

@@ -495,7 +495,54 @@ describe("ExportToCsv", () => {
       expect(output).toBe('"car","color"\r\n"toyota","\'=1+2"\r\n');
     });
 
-    it("should not escape numbers or booleans even if escapeFormulas is set", () => {
+    it("should quote the formula prefix when it matches the field separator", () => {
+      const output = generateCsv({
+        useBom: false,
+        useKeysAsHeaders: true,
+        showTitle: true,
+        title: "=title",
+        fieldSeparator: "'",
+        quoteStrings: false,
+        escapeFormulas: true,
+        boolDisplay: { true: "=yes", false: "no" },
+      })([{ "=header": "=value", flag: true }]);
+
+      expect(asString(output)).toBe(
+        `"'=title"\r\n"'=header"'flag\r\n"'=value"'"'=yes"\r\n`,
+      );
+    });
+
+    it("should double the formula prefix when it matches the quote character", () => {
+      const output = generateCsv({
+        useBom: false,
+        useKeysAsHeaders: true,
+        showColumnHeaders: false,
+        quoteCharacter: "'",
+        quoteStrings: false,
+        escapeFormulas: true,
+      })([{ text: "=1+2", quantity: 2 }]);
+
+      expect(asString(output)).toBe("'''=1+2',2\r\n");
+    });
+
+    it("should protect boolean labels before quoting and preserve negative numbers", () => {
+      const generate = (escapeFormulas: boolean) =>
+        asString(
+          generateCsv({
+            useBom: false,
+            useKeysAsHeaders: true,
+            showColumnHeaders: false,
+            decimalSeparator: ",",
+            boolDisplay: { true: "=SUM(1,2)", false: "  +2" },
+            escapeFormulas,
+          })([{ price: -1.5, active: true, hidden: false }]),
+        );
+
+      expect(generate(true)).toBe(`"-1,5","'=SUM(1,2)",'  +2\r\n`);
+      expect(generate(false)).toBe(`"-1,5","=SUM(1,2)",  +2\r\n`);
+    });
+
+    it("should leave numbers and ordinary boolean labels unchanged", () => {
       const options: ConfigOptions = {
         useBom: false,
         showColumnHeaders: true,
