@@ -366,6 +366,42 @@ describe("ExportToCsv", () => {
   });
 
   describe("escapeFormulas", () => {
+    it("should protect titles, headers and values before CSV quoting", () => {
+      const generate = (title: string) =>
+        asString(
+          generateCsv({
+            showTitle: true,
+            title,
+            useKeysAsHeaders: true,
+            escapeFormulas: true,
+          })([{ [title]: title }]),
+        );
+
+      for (const text of ["=evil", "|2+5", "%2+5", "  +2", "\u0000 @test"]) {
+        expect(generate(text)).toBe(
+          `\uFEFF'${text}\r\n"'${text}"\r\n"'${text}"\r\n`,
+        );
+      }
+
+      expect(generate("\n=2+5")).toBe("\uFEFF" + `"'\n=2+5"\r\n`.repeat(3));
+    });
+
+    it("should keep a protected title in one cell with quoteStrings off", () => {
+      const output = generateCsv({
+        useBom: false,
+        showTitle: true,
+        title: 'Report "A";=2\n=3',
+        fieldSeparator: ";",
+        quoteStrings: false,
+        escapeFormulas: true,
+        useKeysAsHeaders: true,
+      })([{ name: "  ordinary text" }]);
+
+      expect(asString(output)).toBe(
+        '"Report ""A"";=2\n=3"\r\nname\r\n  ordinary text\r\n',
+      );
+    });
+
     it("should prefix values starting with formula trigger characters with a single quote", () => {
       const options: ConfigOptions = {
         useBom: false,
@@ -415,6 +451,8 @@ describe("ExportToCsv", () => {
 
     it("should leave formulas unescaped by default", () => {
       const options: ConfigOptions = {
+        showTitle: true,
+        title: "=title",
         useBom: false,
         showColumnHeaders: true,
         useKeysAsHeaders: true,
@@ -422,7 +460,7 @@ describe("ExportToCsv", () => {
 
       const output = asString(generateCsv(options)([{ formula: "=1+2" }]));
 
-      expect(output).toBe('"formula"\r\n"=1+2"\r\n');
+      expect(output).toBe('=title\r\n"formula"\r\n"=1+2"\r\n');
     });
 
     it("should escape formulas even when quoteStrings is false", () => {
